@@ -62,23 +62,27 @@ void PlayMenuScreen::onEnter() {
 
 void PlayMenuScreen::handleInput(const InputManager& input) {
     if (backBtn_.handleInput(input) || homeBtn_.handleInput(input)) {
+        engine_.audio().playEffect(SoundEffect::ButtonTap);
         engine_.screens().transitionTo(ScreenId::MainMenu);
         return;
     }
 
     if (startGameBtn_.handleInput(input)) {
+        engine_.audio().playEffect(SoundEffect::ButtonTap);
         engine_.particles().emitBurst(startGameBtn_.bounds().centerX(), startGameBtn_.bounds().centerY(), 20, Color::Gold());
         engine_.startNewCampaign();
         return;
     }
 
     if (continueGameBtn_.handleInput(input)) {
+        engine_.audio().playEffect(SoundEffect::ButtonTap);
         engine_.particles().emitBurst(continueGameBtn_.bounds().centerX(), continueGameBtn_.bounds().centerY(), 20, Color::WarmOrange());
         engine_.prepareStageMission(engine_.state().highestUnlockedStage());
         return;
     }
 
     if (selectStageBtn_.handleInput(input)) {
+        engine_.audio().playEffect(SoundEffect::ButtonTap);
         engine_.particles().emitBurst(selectStageBtn_.bounds().centerX(), selectStageBtn_.bounds().centerY(), 16, Color::SkyBlue());
         engine_.screens().transitionTo(ScreenId::StageSelection);
         return;

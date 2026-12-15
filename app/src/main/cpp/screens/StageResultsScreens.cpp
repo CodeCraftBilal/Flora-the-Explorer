@@ -31,16 +31,18 @@ StageSuccessScreen::StageSuccessScreen(GameEngine& engine) : engine_(engine) {
 void StageSuccessScreen::onEnter() {
     elapsed_ = 0.0f;
     engine_.particles().emitConfetti(220.0f, 1060.0f, 60.0f, 55);
-    engine_.speakPronunciation("Congratulations! You earned a gold star!");
+    engine_.audio().playPronunciation("", "Congratulations! You earned a gold star!");
 }
 
 void StageSuccessScreen::handleInput(const InputManager& input) {
     if (stageListBtn_.handleInput(input)) {
+        engine_.audio().playEffect(SoundEffect::ButtonTap);
         engine_.screens().transitionTo(ScreenId::StageSelection);
         return;
     }
 
     if (nextStageBtn_.handleInput(input)) {
+        engine_.audio().playEffect(SoundEffect::ButtonTap);
         int nextStage = std::min(GameStateManager::kTotalStages, engine_.state().lastCompletedStage() + 1);
         engine_.particles().emitBurst(nextStageBtn_.bounds().centerX(), nextStageBtn_.bounds().centerY(), 20, Color::Gold());
         engine_.prepareStageMission(nextStage);
@@ -120,17 +122,19 @@ GameFailedScreen::GameFailedScreen(GameEngine& engine) : engine_(engine) {
 
 void GameFailedScreen::onEnter() {
     elapsed_ = 0.0f;
-    engine_.speakPronunciation("Oh no! Time is up. Let's try again from Stage 1!");
+    engine_.audio().playPronunciation("", "Oh no! Time is up. Let's try again from Stage 1!");
 }
 
 void GameFailedScreen::handleInput(const InputManager& input) {
     if (retryBtn_.handleInput(input)) {
+        engine_.audio().playEffect(SoundEffect::ButtonTap);
         engine_.particles().emitBurst(retryBtn_.bounds().centerX(), retryBtn_.bounds().centerY(), 18, Color::LeafGreen());
         engine_.startNewCampaign();
         return;
     }
 
     if (homeBtn_.handleInput(input)) {
+        engine_.audio().playEffect(SoundEffect::ButtonTap);
         engine_.screens().transitionTo(ScreenId::MainMenu);
         return;
     }
@@ -218,22 +222,25 @@ void FinalVictoryScreen::onEnter() {
     elapsed_ = 0.0f;
     confettiTimer_ = 0.0f;
     engine_.particles().emitConfetti(140.0f, 1140.0f, 40.0f, 80);
-    engine_.speakPronunciation("Hooray! Mission Complete! You won all ten stars!");
+    engine_.audio().playPronunciation("", "Hooray! Mission Complete! You won all ten stars!");
 }
 
 void FinalVictoryScreen::handleInput(const InputManager& input) {
     if (playAgainBtn_.handleInput(input)) {
+        engine_.audio().playEffect(SoundEffect::ButtonTap);
         engine_.particles().emitBurst(playAgainBtn_.bounds().centerX(), playAgainBtn_.bounds().centerY(), 24, Color::Gold());
         engine_.startNewCampaign();
         return;
     }
 
     if (stagesBtn_.handleInput(input)) {
+        engine_.audio().playEffect(SoundEffect::ButtonTap);
         engine_.screens().transitionTo(ScreenId::StageSelection);
         return;
     }
 
     if (homeBtn_.handleInput(input)) {
+        engine_.audio().playEffect(SoundEffect::ButtonTap);
         engine_.screens().transitionTo(ScreenId::MainMenu);
         return;
     }

@@ -17,9 +17,13 @@ add_library(floratheexplorer SHARED
         graphics/BitmapFont.cpp
         graphics/ParticleSystem.cpp
         assets/AssetManager.cpp
+        audio/AudioManager.cpp
+        storage/ProgressManager.cpp
         input/InputManager.cpp
         data/PlantCatalog.cpp
         ui/UIComponents.cpp
+        agent/FloraAgentFSM.cpp
+        agent/CompanionWidget.cpp
         learning/LearningController.cpp
         gameplay/RandomizationManager.cpp
         gameplay/MissionManager.cpp
@@ -33,7 +37,8 @@ add_library(floratheexplorer SHARED
         screens/StageSelectionScreen.cpp
         screens/MissionIntroScreen.cpp
         screens/GameplayScreen.cpp
-        screens/StageResultsScreens.cpp)
+        screens/StageResultsScreens.cpp
+        screens/SettingsScreen.cpp)
 
 target_include_directories(floratheexplorer PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR})

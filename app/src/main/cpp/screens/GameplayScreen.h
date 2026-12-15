@@ -4,6 +4,8 @@
 #include <array>
 #include <string>
 
+#include "agent/CompanionWidget.h"
+#include "agent/FloraAgentFSM.h"
 #include "gameplay/GameplayController.h"
 #include "screens/IScreen.h"
 #include "ui/UIComponents.h"
@@ -42,6 +44,10 @@ private:
     GameEngine& engine_;
     GameplayController controller_;
 
+    // Pure table-driven 7-state Finite State Machine agent & its visual presenter
+    FloraAgentFSM agentFsm_;
+    CompanionWidget companionWidget_;
+
     CartoonButton pauseBtn_;
     CartoonButton resumeBtn_;
     CartoonButton pauseStagesBtn_;
@@ -54,10 +60,6 @@ private:
     float endDelayTimer_ = 0.0f;
     bool endTriggered_ = false;
     bool outcomeTransitioned_ = false;
-
-    // Temporary Phase 4 companion cue (replaced by full 7-state FloraAgentFSM in Phase 5)
-    float reactTimer_ = 0.0f;
-    bool lastReactPositive_ = true;
 };
 
 } // namespace flora

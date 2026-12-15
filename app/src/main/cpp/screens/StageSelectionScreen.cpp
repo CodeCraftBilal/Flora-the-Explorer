@@ -62,11 +62,13 @@ void StageSelectionScreen::onEnter() {
 
 void StageSelectionScreen::handleInput(const InputManager& input) {
     if (backBtn_.handleInput(input)) {
+        engine_.audio().playEffect(SoundEffect::ButtonTap);
         engine_.screens().transitionTo(ScreenId::PlayMenu);
         return;
     }
 
     if (homeBtn_.handleInput(input)) {
+        engine_.audio().playEffect(SoundEffect::ButtonTap);
         engine_.screens().transitionTo(ScreenId::MainMenu);
         return;
     }
@@ -76,9 +78,11 @@ void StageSelectionScreen::handleInput(const InputManager& input) {
         if (btn.handleInput(input)) {
             int stageNum = i + 1;
             if (engine_.state().isStageUnlocked(stageNum)) {
+                engine_.audio().playEffect(SoundEffect::ButtonTap);
                 engine_.particles().emitBurst(btn.bounds().centerX(), btn.bounds().centerY(), 20, Color::Gold());
                 engine_.prepareStageMission(stageNum);
             } else {
+                engine_.audio().playEffect(SoundEffect::TapWrong);
                 lockedHintTimer_ = 2.0f;
             }
             return;

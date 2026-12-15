@@ -36,11 +36,13 @@ void LearningCategoryScreen::onEnter() {
 
 void LearningCategoryScreen::handleInput(const InputManager& input) {
     if (backBtn_.handleInput(input) || homeBtn_.handleInput(input)) {
+        engine_.audio().playEffect(SoundEffect::ButtonTap);
         engine_.screens().transitionTo(ScreenId::MainMenu);
         return;
     }
 
     if (flowersCardBtn_.handleInput(input)) {
+        engine_.audio().playEffect(SoundEffect::ButtonTap);
         engine_.state().setLearningCategory(PlantCategory::Flowers);
         engine_.state().setLearningIndex(0);
         engine_.particles().emitBurst(365.0f, 412.0f, 20, Color::fromRGBA8(255, 118, 172));
@@ -49,6 +51,7 @@ void LearningCategoryScreen::handleInput(const InputManager& input) {
     }
 
     if (fruitsCardBtn_.handleInput(input)) {
+        engine_.audio().playEffect(SoundEffect::ButtonTap);
         engine_.state().setLearningCategory(PlantCategory::Fruits);
         engine_.state().setLearningIndex(0);
         engine_.particles().emitBurst(915.0f, 412.0f, 20, Color::WarmOrange());

@@ -32,16 +32,18 @@ MissionIntroScreen::MissionIntroScreen(GameEngine& engine) : engine_(engine) {
 
 void MissionIntroScreen::onEnter() {
     elapsed_ = 0.0f;
-    engine_.speakPronunciation(engine_.currentMission().spokenInstruction.c_str());
+    engine_.audio().playPronunciation("", engine_.currentMission().spokenInstruction.c_str());
 }
 
 void MissionIntroScreen::handleInput(const InputManager& input) {
     if (backBtn_.handleInput(input)) {
+        engine_.audio().playEffect(SoundEffect::ButtonTap);
         engine_.screens().transitionTo(ScreenId::StageSelection);
         return;
     }
 
     if (startBtn_.handleInput(input)) {
+        engine_.audio().playEffect(SoundEffect::CollectCorrect);
         engine_.particles().emitBurst(startBtn_.bounds().centerX(), startBtn_.bounds().centerY(), 24, Color::Gold());
         engine_.screens().transitionTo(ScreenId::Gameplay);
         return;

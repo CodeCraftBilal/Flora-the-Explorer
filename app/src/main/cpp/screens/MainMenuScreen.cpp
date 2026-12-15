@@ -66,34 +66,32 @@ void MainMenuScreen::onEnter() {
 
 void MainMenuScreen::handleInput(const InputManager& input) {
     if (playBtn_.handleInput(input)) {
+        engine_.audio().playEffect(SoundEffect::ButtonTap);
         engine_.particles().emitBurst(playBtn_.bounds().centerX(), playBtn_.bounds().centerY(), 20, Color::Gold());
         if (engine_.screens().hasScreen(ScreenId::PlayMenu)) {
             engine_.screens().transitionTo(ScreenId::PlayMenu);
-        } else {
-            floraHappyTimer_ = 1.5f;
-            messageIndex_ = 2;
-            messageCycleTimer_ = 4.0f;
         }
         return;
     }
 
     if (learnBtn_.handleInput(input)) {
+        engine_.audio().playEffect(SoundEffect::ButtonTap);
         engine_.particles().emitBurst(learnBtn_.bounds().centerX(), learnBtn_.bounds().centerY(), 20, Color::LeafGreen());
         engine_.screens().transitionTo(ScreenId::LearningCategory);
         return;
     }
 
     if (settingsBtn_.handleInput(input)) {
+        engine_.audio().playEffect(SoundEffect::ButtonTap);
         engine_.particles().emitBurst(settingsBtn_.bounds().centerX(), settingsBtn_.bounds().centerY(), 14, Color::SkyBlue());
         if (engine_.screens().hasScreen(ScreenId::Settings)) {
             engine_.screens().transitionTo(ScreenId::Settings);
-        } else {
-            floraHappyTimer_ = 1.2f;
         }
         return;
     }
 
     if (exitBtn_.handleInput(input)) {
+        engine_.audio().playEffect(SoundEffect::ButtonTap);
         engine_.requestExit();
         return;
     }
@@ -101,11 +99,12 @@ void MainMenuScreen::handleInput(const InputManager& input) {
     // Tapping Flora companion makes her cheer & greet the child!
     const Rect floraRect = Rect::fromCenter(205.0f, 540.0f, 230.0f, 240.0f);
     if (input.justPressed() && floraRect.contains(input.pressPos().x, input.pressPos().y)) {
+        engine_.audio().playEffect(SoundEffect::CollectHappy);
         floraHappyTimer_ = 1.8f;
         messageIndex_ = (messageIndex_ + 1) % kWelcomeCount;
         messageCycleTimer_ = 4.5f;
         engine_.particles().emitBurst(205.0f, 470.0f, 16, Color::Gold(), 210.0f);
-        engine_.speakPronunciation("Hi! I am Flora the Explorer!");
+        engine_.audio().playPronunciation("", "Hi! I am Flora the Explorer!");
     }
 }
 

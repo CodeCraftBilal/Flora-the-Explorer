@@ -13,6 +13,7 @@
 #include "screens/MissionIntroScreen.h"
 #include "screens/PlantLearningScreen.h"
 #include "screens/PlayMenuScreen.h"
+#include "screens/SettingsScreen.h"
 #include "screens/SplashScreen.h"
 #include "screens/StageResultsScreens.h"
 #include "screens/StageSelectionScreen.h"
@@ -22,14 +23,24 @@ namespace flora {
 GameEngine::GameEngine(android_app* app) : app_(app) {
     if (app_ && app_->activity) {
         assets_.init(app_->activity->assetManager);
+        storage_.init(app_->activity->internalDataPath);
     }
+
+    audio_.init(assets_, [this](const char* text) {
+        speakPronunciation(text);
+    });
+
+    loadProgress();
+
     missions_.resetCampaignDeck(rng_);
-    currentMission_ = missions_.generateMissionForStage(1, rng_);
+    currentMission_ = missions_.generateMissionForStage(state_.highestUnlockedStage(), rng_);
     registerScreens();
     screens_.setImmediate(ScreenId::Splash);
 }
 
 GameEngine::~GameEngine() {
+    saveProgress();
+    audio_.shutdown();
     assets_.onGlContextDestroyed();
     renderer_.destroySurface();
 }
@@ -51,10 +62,33 @@ void GameEngine::registerScreens() {
     screens_.registerScreen(ScreenId::StageSuccess, std::make_unique<StageSuccessScreen>(*this));
     screens_.registerScreen(ScreenId::GameFailed, std::make_unique<GameFailedScreen>(*this));
     screens_.registerScreen(ScreenId::FinalVictory, std::make_unique<FinalVictoryScreen>(*this));
+    screens_.registerScreen(ScreenId::Settings, std::make_unique<SettingsScreen>(*this));
+}
+
+void GameEngine::loadProgress() {
+    SaveData data;
+    if (storage_.load(data)) {
+        state_.setHighestUnlockedStage(data.highestUnlockedStage);
+        state_.setStageStars(data.stageStars);
+        audio_.setMusicEnabled(data.musicEnabled);
+        audio_.setSfxEnabled(data.sfxEnabled);
+        audio_.setVoiceEnabled(data.voiceEnabled);
+    }
+}
+
+void GameEngine::saveProgress() {
+    SaveData data;
+    data.highestUnlockedStage = state_.highestUnlockedStage();
+    data.stageStars = state_.stageStars();
+    data.musicEnabled = audio_.isMusicEnabled();
+    data.sfxEnabled = audio_.isSfxEnabled();
+    data.voiceEnabled = audio_.isVoiceEnabled();
+    storage_.save(data);
 }
 
 void GameEngine::startNewCampaign() {
     state_.startNewCampaign();
+    saveProgress();
     missions_.resetCampaignDeck(rng_);
     prepareStageMission(1);
 }
@@ -88,12 +122,16 @@ void GameEngine::handleAppCommand(int32_t cmd) {
         case APP_CMD_GAINED_FOCUS: {
             hasFocus_ = true;
             clockInitialized_ = false;
+            if (isResumed_) {
+                audio_.resume();
+            }
             break;
         }
 
         case APP_CMD_LOST_FOCUS: {
             hasFocus_ = false;
             input_.resetState();
+            audio_.pause();
             if (screens_.currentScreenId() == ScreenId::Gameplay) {
                 state_.setGameplayPaused(true);
             }
@@ -103,6 +141,9 @@ void GameEngine::handleAppCommand(int32_t cmd) {
         case APP_CMD_RESUME: {
             isResumed_ = true;
             clockInitialized_ = false;
+            if (hasFocus_) {
+                audio_.resume();
+            }
             break;
         }
 
@@ -110,6 +151,8 @@ void GameEngine::handleAppCommand(int32_t cmd) {
         case APP_CMD_STOP: {
             isResumed_ = false;
             input_.resetState();
+            audio_.pause();
+            saveProgress();
             if (screens_.currentScreenId() == ScreenId::Gameplay) {
                 state_.setGameplayPaused(true);
             }
@@ -122,8 +165,8 @@ void GameEngine::handleAppCommand(int32_t cmd) {
 }
 
 void GameEngine::stepFrame() {
-    // Always drain input events so GameActivity buffers never stall
     input_.poll(app_, renderer_);
+    audio_.update();
 
     const bool active = hasWindow_ && hasFocus_ && isResumed_ && renderer_.isReady();
     if (!active) {
@@ -156,6 +199,7 @@ void GameEngine::stepFrame() {
 }
 
 void GameEngine::requestExit() {
+    saveProgress();
     if (!app_ || !app_->activity) return;
 
     JavaVM* vm = app_->activity->vm;
@@ -195,6 +239,7 @@ void GameEngine::requestExit() {
 
 void GameEngine::speakPronunciation(const char* text) {
     if (!app_ || !app_->activity || !text || text[0] == '\0') return;
+    if (!audio_.isVoiceEnabled()) return;
 
     JavaVM* vm = app_->activity->vm;
     JNIEnv* env = nullptr;

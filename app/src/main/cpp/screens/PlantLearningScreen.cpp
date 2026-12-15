@@ -54,7 +54,8 @@ void PlantLearningScreen::onEnter() {
     floraCheerTimer_ = 1.1f;
     engine_.state().setLearningCategory(category_);
     controller_.openCategory(category_, engine_.state().learningIndex());
-    engine_.speakPronunciation(controller_.currentPlant().displayName);
+    const auto& p = controller_.currentPlant();
+    engine_.audio().playPronunciation(p.key, p.displayName);
 }
 
 void PlantLearningScreen::computeSpellingLayout(
@@ -80,38 +81,46 @@ void PlantLearningScreen::computeSpellingLayout(
 
 void PlantLearningScreen::handleInput(const InputManager& input) {
     if (categoryListBtn_.handleInput(input)) {
+        engine_.audio().playEffect(SoundEffect::ButtonTap);
         engine_.screens().transitionTo(ScreenId::LearningCategory);
         return;
     }
 
     if (homeBtn_.handleInput(input)) {
+        engine_.audio().playEffect(SoundEffect::ButtonTap);
         engine_.screens().transitionTo(ScreenId::MainMenu);
         return;
     }
 
     if (prevBtn_.handleInput(input)) {
+        engine_.audio().playEffect(SoundEffect::ButtonTap);
         controller_.prevPlant();
         engine_.state().setLearningIndex(controller_.index());
         floraCheerTimer_ = 0.9f;
         engine_.particles().emitBurst(prevBtn_.bounds().centerX(), prevBtn_.bounds().centerY(), 12, Color::Gold());
-        engine_.speakPronunciation(controller_.currentPlant().displayName);
+        const auto& p = controller_.currentPlant();
+        engine_.audio().playPronunciation(p.key, p.displayName);
         return;
     }
 
     if (nextBtn_.handleInput(input)) {
+        engine_.audio().playEffect(SoundEffect::ButtonTap);
         controller_.nextPlant();
         engine_.state().setLearningIndex(controller_.index());
         floraCheerTimer_ = 0.9f;
         engine_.particles().emitBurst(nextBtn_.bounds().centerX(), nextBtn_.bounds().centerY(), 12, Color::Gold());
-        engine_.speakPronunciation(controller_.currentPlant().displayName);
+        const auto& p = controller_.currentPlant();
+        engine_.audio().playPronunciation(p.key, p.displayName);
         return;
     }
 
     if (speakBtn_.handleInput(input)) {
+        engine_.audio().playEffect(SoundEffect::CollectCorrect);
         controller_.triggerSpellOut();
         floraCheerTimer_ = 1.8f;
         engine_.particles().emitBurst(speakBtn_.bounds().centerX(), speakBtn_.bounds().centerY(), 16, Color::SkyBlue());
-        engine_.speakPronunciation(controller_.currentPlant().speechText);
+        const auto& p = controller_.currentPlant();
+        engine_.audio().playPronunciation(p.key, p.speechText);
         return;
     }
 
@@ -121,10 +130,12 @@ void PlantLearningScreen::handleInput(const InputManager& input) {
         // Tap on the plant illustration -> bounce, sparkle, pronounce name!
         const Rect plantHit = Rect::fromCenter(kCardCenterX, kPlantCenterY, 270.0f, 250.0f);
         if (plantHit.contains(p.x, p.y)) {
+            engine_.audio().playEffect(SoundEffect::BubblePop);
             controller_.triggerPlantBounce();
             floraCheerTimer_ = 1.2f;
-            engine_.particles().emitBurst(p.x, p.y, 18, controller_.currentPlant().accentColor);
-            engine_.speakPronunciation(controller_.currentPlant().displayName);
+            const auto& plant = controller_.currentPlant();
+            engine_.particles().emitBurst(p.x, p.y, 18, plant.accentColor);
+            engine_.audio().playPronunciation(plant.key, plant.displayName);
             return;
         }
 
@@ -141,10 +152,11 @@ void PlantLearningScreen::handleInput(const InputManager& input) {
             if (tileHit.contains(p.x, p.y)) {
                 char letter = controller_.tapLetter(i);
                 if (letter != '\0') {
+                    engine_.audio().playEffect(SoundEffect::ButtonTap);
                     floraCheerTimer_ = 0.9f;
                     engine_.particles().emitBurst(lx, kSpellingY - 12.0f, 10, Color::Gold(), 170.0f);
                     char spoken[2] = {letter, '\0'};
-                    engine_.speakPronunciation(spoken);
+                    engine_.audio().playPronunciation("", spoken);
                 }
                 return;
             }
@@ -158,10 +170,12 @@ void PlantLearningScreen::handleInput(const InputManager& input) {
             float dx = dotStartX + static_cast<float>(i) * dotStep;
             Rect dotHit = Rect::fromCenter(dx, 682.0f, 38.0f, 44.0f);
             if (dotHit.contains(p.x, p.y) && i != controller_.index()) {
+                engine_.audio().playEffect(SoundEffect::ButtonTap);
                 controller_.openCategory(category_, i);
                 engine_.state().setLearningIndex(controller_.index());
                 floraCheerTimer_ = 0.9f;
-                engine_.speakPronunciation(controller_.currentPlant().displayName);
+                const auto& plant = controller_.currentPlant();
+                engine_.audio().playPronunciation(plant.key, plant.displayName);
                 return;
             }
         }

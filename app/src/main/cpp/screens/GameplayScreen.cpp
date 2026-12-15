@@ -4,6 +4,7 @@
 #include <cmath>
 #include <string>
 
+#include "audio/AudioManager.h"
 #include "core/GameEngine.h"
 #include "data/PlantCatalog.h"
 #include "graphics/Renderer.h"
@@ -41,6 +42,36 @@ GameplayScreen::GameplayScreen(GameEngine& engine) : engine_(engine) {
             "MAIN MENU",
             34.0f,
             Color::White());
+
+    // Bind FSM state transitions cleanly to AudioManager feedback
+    agentFsm_.setTransitionCallback([this](AgentState /*from*/, AgentState to, AgentEvent /*evt*/) {
+        switch (to) {
+            case AgentState::True:
+                engine_.audio().playEffect(SoundEffect::CollectCorrect);
+                break;
+            case AgentState::Happy:
+                engine_.audio().playEffect(SoundEffect::CollectHappy);
+                break;
+            case AgentState::Wrong:
+                engine_.audio().playEffect(SoundEffect::TapWrong);
+                break;
+            case AgentState::Upset:
+                engine_.audio().playEffect(SoundEffect::AgentUpset);
+                break;
+            case AgentState::Lost:
+                engine_.audio().playEffect(SoundEffect::MissionFail);
+                break;
+            case AgentState::Wins:
+                if (controller_.mission().stageNumber >= GameStateManager::kTotalStages) {
+                    engine_.audio().playEffect(SoundEffect::GameVictory);
+                } else {
+                    engine_.audio().playEffect(SoundEffect::StageWin);
+                }
+                break;
+            case AgentState::Standby:
+                break;
+        }
+    });
 }
 
 void GameplayScreen::onEnter() {
@@ -48,8 +79,6 @@ void GameplayScreen::onEnter() {
     endDelayTimer_ = 0.0f;
     endTriggered_ = false;
     outcomeTransitioned_ = false;
-    reactTimer_ = 0.0f;
-    lastReactPositive_ = true;
 
     for (auto& p : popups_) {
         p.active = false;
@@ -57,6 +86,7 @@ void GameplayScreen::onEnter() {
 
     engine_.state().setGameplayPaused(false);
     controller_.startMission(engine_.currentMission(), engine_.rng());
+    agentFsm_.dispatch(AgentEvent::Reset);
 }
 
 void GameplayScreen::onExit() {
@@ -81,6 +111,8 @@ void GameplayScreen::handleOutcomeTransition() {
     if (controller_.outcome() == GameplayOutcome::Won) {
         int completedStage = controller_.mission().stageNumber;
         engine_.state().completeStage(completedStage);
+        engine_.saveProgress();
+
         if (completedStage >= GameStateManager::kTotalStages) {
             engine_.screens().transitionTo(ScreenId::FinalVictory, 0.38f);
         } else {
@@ -89,6 +121,7 @@ void GameplayScreen::handleOutcomeTransition() {
     } else if (controller_.outcome() == GameplayOutcome::Lost) {
         // Following the original research paper: failing any stage restarts campaign from Stage 1
         engine_.state().failStageAndRestartCampaign();
+        engine_.saveProgress();
         engine_.screens().transitionTo(ScreenId::GameFailed, 0.38f);
     }
 }
@@ -96,15 +129,18 @@ void GameplayScreen::handleOutcomeTransition() {
 void GameplayScreen::handleInput(const InputManager& input) {
     if (engine_.state().isGameplayPaused()) {
         if (resumeBtn_.handleInput(input)) {
+            engine_.audio().playEffect(SoundEffect::ButtonTap);
             engine_.state().setGameplayPaused(false);
             return;
         }
         if (pauseStagesBtn_.handleInput(input)) {
+            engine_.audio().playEffect(SoundEffect::ButtonTap);
             engine_.state().setGameplayPaused(false);
             engine_.screens().transitionTo(ScreenId::StageSelection);
             return;
         }
         if (pauseMenuBtn_.handleInput(input)) {
+            engine_.audio().playEffect(SoundEffect::ButtonTap);
             engine_.state().setGameplayPaused(false);
             engine_.screens().transitionTo(ScreenId::MainMenu);
             return;
@@ -114,6 +150,7 @@ void GameplayScreen::handleInput(const InputManager& input) {
 
     if (pauseBtn_.handleInput(input)) {
         if (!endTriggered_) {
+            engine_.audio().playEffect(SoundEffect::ButtonTap);
             engine_.state().setGameplayPaused(true);
         }
         return;
@@ -126,23 +163,22 @@ void GameplayScreen::handleInput(const InputManager& input) {
     if (input.justPressed()) {
         GameplayTapResult res = controller_.handleTap(input.pressPos());
         if (res.event == GameplayEventType::CorrectCollect) {
-            reactTimer_ = 1.1f;
-            lastReactPositive_ = true;
+            engine_.audio().playEffect(SoundEffect::BubblePop);
+            agentFsm_.onPlayerCorrectTap();
             engine_.particles().emitBurst(res.pos.x, res.pos.y, 20, Color::Gold(), 250.0f);
             spawnPopup(res.pos, "+1!", Color::Gold());
         } else if (res.event == GameplayEventType::MissionComplete) {
-            reactTimer_ = 2.0f;
-            lastReactPositive_ = true;
+            engine_.audio().playEffect(SoundEffect::BubblePop);
+            agentFsm_.dispatch(AgentEvent::MissionComplete);
             endTriggered_ = true;
-            endDelayTimer_ = 0.95f;
+            endDelayTimer_ = 1.05f;
             engine_.particles().emitBurst(res.pos.x, res.pos.y, 32, Color::Gold(), 310.0f);
-            engine_.particles().emitConfetti(260.0f, 1180.0f, 110.0f, 36);
+            engine_.particles().emitConfetti(260.0f, 1180.0f, 110.0f, 38);
             spawnPopup(res.pos, "GREAT!", Color::LeafGreen());
         } else if (res.event == GameplayEventType::WrongTap) {
-            reactTimer_ = 1.1f;
-            lastReactPositive_ = false;
+            agentFsm_.onPlayerWrongTap(res.consecutiveWrong);
             engine_.particles().emitBurst(res.pos.x, res.pos.y, 10, Color::BerryRed(), 160.0f);
-            spawnPopup(res.pos, "Oops!", Color::BerryRed());
+            spawnPopup(res.pos, res.consecutiveWrong >= 2 ? "Careful!" : "Oops!", Color::BerryRed());
         }
     }
 }
@@ -158,9 +194,7 @@ void GameplayScreen::update(float dt) {
         return;
     }
 
-    if (reactTimer_ > 0.0f) {
-        reactTimer_ = std::max(0.0f, reactTimer_ - dt);
-    }
+    agentFsm_.update(dt);
 
     for (auto& p : popups_) {
         if (!p.active) continue;
@@ -174,9 +208,8 @@ void GameplayScreen::update(float dt) {
     GameplayEventType evt = controller_.update(dt, engine_.rng());
     if (evt == GameplayEventType::MissionFailed && !endTriggered_) {
         endTriggered_ = true;
-        endDelayTimer_ = 1.15f;
-        reactTimer_ = 2.0f;
-        lastReactPositive_ = false;
+        endDelayTimer_ = 1.25f;
+        agentFsm_.dispatch(AgentEvent::MissionFailed);
     }
 
     if (endTriggered_ && !outcomeTransitioned_) {
@@ -191,15 +224,12 @@ void GameplayScreen::renderHud(Renderer& renderer) {
     auto& assets = engine_.assets();
     const StageMission& mission = controller_.mission();
 
-    // Soft top HUD bar backing
     renderer.drawRect(renderer.viewLeft(), renderer.viewTop(), renderer.viewWidth(), 110.0f,
                       Color::fromRGBA8(28, 86, 22, 0.72f));
 
-    // Stage badge on left (inspired by Figure 10: "Level 1")
     std::string stageStr = "Stage " + std::to_string(mission.stageNumber);
     assets.font().drawText(renderer, stageStr, 36.0f, 56.0f, 34.0f, Color::Gold(), TextAlign::Left);
 
-    // Target item icons showing collected vs remaining progress immediately!
     const char* targetIconPath = PlantCatalog::byId(mission.targetPlantId).texturePath;
     auto targetIcon = assets.getTexture(targetIconPath);
     int req = controller_.requiredCount();
@@ -219,15 +249,12 @@ void GameplayScreen::renderHud(Renderer& renderer) {
         }
     }
 
-    // Immediate numeric counter right beside the icons
     std::string countText = std::to_string(col) + " / " + std::to_string(req);
     float countX = iconStartX + static_cast<float>(req) * iconStep + 26.0f;
     assets.font().drawText(renderer, countText, countX, 56.0f, 34.0f, Color::White(), TextAlign::Left);
 
-    // Center-right mission reminder text
     assets.font().drawText(renderer, mission.instructionText, 785.0f, 56.0f, 30.0f, Color::Cream(), TextAlign::Center);
 
-    // Dark oval countdown timer badge (matching Figure 10!)
     int secLeft = static_cast<int>(std::ceil(controller_.remainingTime()));
     bool urgent = (secLeft <= 5 && controller_.outcome() == GameplayOutcome::InProgress);
     bool warning = (secLeft <= 10 && !urgent);
@@ -260,7 +287,6 @@ void GameplayScreen::renderBubbles(Renderer& renderer) {
             scale = 1.0f + 0.45f * t;
             alpha = 1.0f - t;
         } else {
-            // Smooth elastic spawn-in and gentle fade-out near end of bubble lifetime
             if (b.age < 0.26f) {
                 float t = b.age / 0.26f;
                 scale = 0.25f + 0.75f * (1.0f - std::pow(1.0f - t, 3.0f));
@@ -315,26 +341,9 @@ void GameplayScreen::render(Renderer& renderer) {
 
     renderBubbles(renderer);
 
-    // Flora companion in bottom-left tree hollow (Figure 10)
-    const char* floraPath = "images/characters/flora_standby.png";
-    if (controller_.outcome() == GameplayOutcome::Won) {
-        floraPath = "images/characters/flora_wins.png";
-    } else if (controller_.outcome() == GameplayOutcome::Lost) {
-        floraPath = "images/characters/flora_lost.png";
-    } else if (reactTimer_ > 0.0f) {
-        floraPath = lastReactPositive_
-                ? "images/characters/flora_happy.png"
-                : "images/characters/flora_wrong.png";
-    }
+    // Render 7-state Finite State Machine companion agent in bottom-left tree hollow
+    companionWidget_.render(renderer, assets, agentFsm_, 155.0f, 558.0f, 206.0f, true);
 
-    if (auto floraTex = assets.getTexture(floraPath)) {
-        float bob = (controller_.outcome() == GameplayOutcome::Won || (reactTimer_ > 0.0f && lastReactPositive_))
-                ? std::abs(std::sin(elapsed_ * 10.0f)) * 16.0f
-                : std::sin(elapsed_ * 2.8f) * 4.0f;
-        renderer.drawSprite(*floraTex, 155.0f, 555.0f - bob, 204.0f, 204.0f);
-    }
-
-    // Floating +1! / Oops! popups
     for (const auto& p : popups_) {
         if (!p.active) continue;
         float alpha = std::clamp(p.life / p.maxLife * 1.4f, 0.0f, 1.0f);
@@ -350,6 +359,7 @@ void GameplayScreen::render(Renderer& renderer) {
 
 bool GameplayScreen::onBackPressed() {
     if (endTriggered_) return true;
+    engine_.audio().playEffect(SoundEffect::ButtonTap);
     bool paused = engine_.state().isGameplayPaused();
     engine_.state().setGameplayPaused(!paused);
     return true;
