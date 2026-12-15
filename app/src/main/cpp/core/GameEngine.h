@@ -6,6 +6,8 @@
 
 #include "assets/AssetManager.h"
 #include "core/GameStateManager.h"
+#include "gameplay/MissionManager.h"
+#include "gameplay/RandomizationManager.h"
 #include "graphics/ParticleSystem.h"
 #include "graphics/Renderer.h"
 #include "input/InputManager.h"
@@ -29,12 +31,19 @@ public:
     void requestExit();
     void speakPronunciation(const char* text);
 
+    // Campaign & Stage launch helpers
+    void startNewCampaign();
+    void prepareStageMission(int stageNumber);
+
     Renderer& renderer() { return renderer_; }
     AssetManager& assets() { return assets_; }
     InputManager& input() { return input_; }
     GameStateManager& state() { return state_; }
     ScreenManager& screens() { return screens_; }
     ParticleSystem& particles() { return particles_; }
+    RandomizationManager& rng() { return rng_; }
+    MissionManager& missions() { return missions_; }
+    const StageMission& currentMission() const { return currentMission_; }
 
     android_app* app() const { return app_; }
 
@@ -48,6 +57,9 @@ private:
     GameStateManager state_;
     ScreenManager screens_;
     ParticleSystem particles_;
+    RandomizationManager rng_;
+    MissionManager missions_;
+    StageMission currentMission_;
 
     bool hasWindow_ = false;
     bool hasFocus_ = true;

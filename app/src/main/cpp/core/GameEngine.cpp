@@ -7,10 +7,15 @@
 #include <thread>
 
 #include "AndroidOut.h"
+#include "screens/GameplayScreen.h"
 #include "screens/LearningCategoryScreen.h"
 #include "screens/MainMenuScreen.h"
+#include "screens/MissionIntroScreen.h"
 #include "screens/PlantLearningScreen.h"
+#include "screens/PlayMenuScreen.h"
 #include "screens/SplashScreen.h"
+#include "screens/StageResultsScreens.h"
+#include "screens/StageSelectionScreen.h"
 
 namespace flora {
 
@@ -18,6 +23,8 @@ GameEngine::GameEngine(android_app* app) : app_(app) {
     if (app_ && app_->activity) {
         assets_.init(app_->activity->assetManager);
     }
+    missions_.resetCampaignDeck(rng_);
+    currentMission_ = missions_.generateMissionForStage(1, rng_);
     registerScreens();
     screens_.setImmediate(ScreenId::Splash);
 }
@@ -37,6 +44,25 @@ void GameEngine::registerScreens() {
     screens_.registerScreen(
             ScreenId::FruitLearning,
             std::make_unique<PlantLearningScreen>(*this, PlantCategory::Fruits));
+    screens_.registerScreen(ScreenId::PlayMenu, std::make_unique<PlayMenuScreen>(*this));
+    screens_.registerScreen(ScreenId::StageSelection, std::make_unique<StageSelectionScreen>(*this));
+    screens_.registerScreen(ScreenId::MissionIntro, std::make_unique<MissionIntroScreen>(*this));
+    screens_.registerScreen(ScreenId::Gameplay, std::make_unique<GameplayScreen>(*this));
+    screens_.registerScreen(ScreenId::StageSuccess, std::make_unique<StageSuccessScreen>(*this));
+    screens_.registerScreen(ScreenId::GameFailed, std::make_unique<GameFailedScreen>(*this));
+    screens_.registerScreen(ScreenId::FinalVictory, std::make_unique<FinalVictoryScreen>(*this));
+}
+
+void GameEngine::startNewCampaign() {
+    state_.startNewCampaign();
+    missions_.resetCampaignDeck(rng_);
+    prepareStageMission(1);
+}
+
+void GameEngine::prepareStageMission(int stageNumber) {
+    state_.setCurrentStage(stageNumber);
+    currentMission_ = missions_.generateMissionForStage(state_.currentStage(), rng_);
+    screens_.transitionTo(ScreenId::MissionIntro);
 }
 
 void GameEngine::handleAppCommand(int32_t cmd) {
@@ -68,6 +94,9 @@ void GameEngine::handleAppCommand(int32_t cmd) {
         case APP_CMD_LOST_FOCUS: {
             hasFocus_ = false;
             input_.resetState();
+            if (screens_.currentScreenId() == ScreenId::Gameplay) {
+                state_.setGameplayPaused(true);
+            }
             break;
         }
 
@@ -81,6 +110,9 @@ void GameEngine::handleAppCommand(int32_t cmd) {
         case APP_CMD_STOP: {
             isResumed_ = false;
             input_.resetState();
+            if (screens_.currentScreenId() == ScreenId::Gameplay) {
+                state_.setGameplayPaused(true);
+            }
             break;
         }
 

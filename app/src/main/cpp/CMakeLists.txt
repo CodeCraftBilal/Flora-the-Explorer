@@ -21,11 +21,19 @@ add_library(floratheexplorer SHARED
         data/PlantCatalog.cpp
         ui/UIComponents.cpp
         learning/LearningController.cpp
+        gameplay/RandomizationManager.cpp
+        gameplay/MissionManager.cpp
+        gameplay/GameplayController.cpp
         screens/ScreenManager.cpp
         screens/SplashScreen.cpp
         screens/MainMenuScreen.cpp
         screens/LearningCategoryScreen.cpp
-        screens/PlantLearningScreen.cpp)
+        screens/PlantLearningScreen.cpp
+        screens/PlayMenuScreen.cpp
+        screens/StageSelectionScreen.cpp
+        screens/MissionIntroScreen.cpp
+        screens/GameplayScreen.cpp
+        screens/StageResultsScreens.cpp)
 
 target_include_directories(floratheexplorer PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR})
