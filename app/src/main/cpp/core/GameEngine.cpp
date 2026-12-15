@@ -1,0 +1,189 @@
+#include "core/GameEngine.h"
+
+#include <algorithm>
+#include <game-activity/GameActivity.h>
+#include <game-activity/native_app_glue/android_native_app_glue.h>
+#include <jni.h>
+#include <thread>
+
+#include "AndroidOut.h"
+#include "screens/SplashScreen.h"
+
+namespace flora {
+
+GameEngine::GameEngine(android_app* app) : app_(app) {
+    if (app_ && app_->activity) {
+        assets_.init(app_->activity->assetManager);
+    }
+    registerScreens();
+    screens_.setImmediate(ScreenId::Splash);
+}
+
+GameEngine::~GameEngine() {
+    assets_.onGlContextDestroyed();
+    renderer_.destroySurface();
+}
+
+void GameEngine::registerScreens() {
+    screens_.registerScreen(ScreenId::Splash, std::make_unique<SplashScreen>(*this));
+}
+
+void GameEngine::handleAppCommand(int32_t cmd) {
+    switch (cmd) {
+        case APP_CMD_INIT_WINDOW: {
+            if (app_ && app_->window) {
+                if (renderer_.initSurface(app_->window)) {
+                    assets_.onGlContextCreated();
+                    hasWindow_ = true;
+                    clockInitialized_ = false;
+                }
+            }
+            break;
+        }
+
+        case APP_CMD_TERM_WINDOW: {
+            hasWindow_ = false;
+            assets_.onGlContextDestroyed();
+            renderer_.destroySurface();
+            break;
+        }
+
+        case APP_CMD_GAINED_FOCUS: {
+            hasFocus_ = true;
+            clockInitialized_ = false;
+            break;
+        }
+
+        case APP_CMD_LOST_FOCUS: {
+            hasFocus_ = false;
+            input_.resetState();
+            break;
+        }
+
+        case APP_CMD_RESUME: {
+            isResumed_ = true;
+            clockInitialized_ = false;
+            break;
+        }
+
+        case APP_CMD_PAUSE:
+        case APP_CMD_STOP: {
+            isResumed_ = false;
+            input_.resetState();
+            break;
+        }
+
+        default:
+            break;
+    }
+}
+
+void GameEngine::stepFrame() {
+    // Always drain input events so GameActivity buffers never stall
+    input_.poll(app_, renderer_);
+
+    const bool active = hasWindow_ && hasFocus_ && isResumed_ && renderer_.isReady();
+    if (!active) {
+        clockInitialized_ = false;
+        std::this_thread::sleep_for(std::chrono::milliseconds(16));
+        return;
+    }
+
+    auto now = std::chrono::steady_clock::now();
+    float dt = 1.0f / 60.0f;
+    if (clockInitialized_) {
+        std::chrono::duration<float> elapsed = now - lastFrameTime_;
+        dt = std::clamp(elapsed.count(), 0.0001f, 0.05f);
+    } else {
+        clockInitialized_ = true;
+    }
+    lastFrameTime_ = now;
+
+    screens_.handleInput(input_);
+    screens_.update(dt);
+    particles_.update(dt);
+
+    if (renderer_.beginFrame()) {
+        screens_.render(renderer_);
+        if (auto sparkle = assets_.getTexture("images/ui/particle_sparkle.png")) {
+            particles_.render(renderer_, *sparkle);
+        }
+        renderer_.endFrame();
+    }
+}
+
+void GameEngine::requestExit() {
+    if (!app_ || !app_->activity) return;
+
+    JavaVM* vm = app_->activity->vm;
+    JNIEnv* env = nullptr;
+    bool attached = false;
+    if (vm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_6) != JNI_OK) {
+        if (vm->AttachCurrentThread(&env, nullptr) == JNI_OK) {
+            attached = true;
+        }
+    }
+
+    bool invokedJava = false;
+    if (env) {
+        jobject activityObj = app_->activity->javaGameActivity;
+        jclass cls = env->GetObjectClass(activityObj);
+        if (cls) {
+            jmethodID mid = env->GetMethodID(cls, "exitGame", "()V");
+            if (mid) {
+                env->CallVoidMethod(activityObj, mid);
+                invokedJava = true;
+            }
+            if (env->ExceptionCheck()) {
+                env->ExceptionClear();
+            }
+            env->DeleteLocalRef(cls);
+        }
+    }
+
+    if (attached) {
+        vm->DetachCurrentThread();
+    }
+
+    if (!invokedJava) {
+        GameActivity_finish(app_->activity);
+    }
+}
+
+void GameEngine::speakPronunciation(const char* text) {
+    if (!app_ || !app_->activity || !text || text[0] == '\0') return;
+
+    JavaVM* vm = app_->activity->vm;
+    JNIEnv* env = nullptr;
+    bool attached = false;
+    if (vm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_6) != JNI_OK) {
+        if (vm->AttachCurrentThread(&env, nullptr) == JNI_OK) {
+            attached = true;
+        }
+    }
+
+    if (env) {
+        jobject activityObj = app_->activity->javaGameActivity;
+        jclass cls = env->GetObjectClass(activityObj);
+        if (cls) {
+            jmethodID mid = env->GetMethodID(cls, "speakText", "(Ljava/lang/String;)V");
+            if (mid) {
+                jstring jText = env->NewStringUTF(text);
+                if (jText) {
+                    env->CallVoidMethod(activityObj, mid, jText);
+                    env->DeleteLocalRef(jText);
+                }
+            }
+            if (env->ExceptionCheck()) {
+                env->ExceptionClear();
+            }
+            env->DeleteLocalRef(cls);
+        }
+    }
+
+    if (attached) {
+        vm->DetachCurrentThread();
+    }
+}
+
+} // namespace flora
