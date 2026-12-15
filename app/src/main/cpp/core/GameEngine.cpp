@@ -7,6 +7,9 @@
 #include <thread>
 
 #include "AndroidOut.h"
+#include "screens/LearningCategoryScreen.h"
+#include "screens/MainMenuScreen.h"
+#include "screens/PlantLearningScreen.h"
 #include "screens/SplashScreen.h"
 
 namespace flora {
@@ -26,6 +29,14 @@ GameEngine::~GameEngine() {
 
 void GameEngine::registerScreens() {
     screens_.registerScreen(ScreenId::Splash, std::make_unique<SplashScreen>(*this));
+    screens_.registerScreen(ScreenId::MainMenu, std::make_unique<MainMenuScreen>(*this));
+    screens_.registerScreen(ScreenId::LearningCategory, std::make_unique<LearningCategoryScreen>(*this));
+    screens_.registerScreen(
+            ScreenId::FlowerLearning,
+            std::make_unique<PlantLearningScreen>(*this, PlantCategory::Flowers));
+    screens_.registerScreen(
+            ScreenId::FruitLearning,
+            std::make_unique<PlantLearningScreen>(*this, PlantCategory::Fruits));
 }
 
 void GameEngine::handleAppCommand(int32_t cmd) {

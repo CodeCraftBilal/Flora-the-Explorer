@@ -18,8 +18,14 @@ add_library(floratheexplorer SHARED
         graphics/ParticleSystem.cpp
         assets/AssetManager.cpp
         input/InputManager.cpp
+        data/PlantCatalog.cpp
+        ui/UIComponents.cpp
+        learning/LearningController.cpp
         screens/ScreenManager.cpp
-        screens/SplashScreen.cpp)
+        screens/SplashScreen.cpp
+        screens/MainMenuScreen.cpp
+        screens/LearningCategoryScreen.cpp
+        screens/PlantLearningScreen.cpp)
 
 target_include_directories(floratheexplorer PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR})
