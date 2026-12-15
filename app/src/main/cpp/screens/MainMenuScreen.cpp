@@ -27,6 +27,11 @@ constexpr const char* kWelcomeLine2[] = {
 
 constexpr int kWelcomeCount = 4;
 
+constexpr float kModalCenterX = 640.0f;
+constexpr float kModalCenterY = 365.0f;
+constexpr float kModalWidth = 680.0f;
+constexpr float kModalHeight = 420.0f;
+
 } // namespace
 
 MainMenuScreen::MainMenuScreen(GameEngine& engine) : engine_(engine) {
@@ -55,6 +60,23 @@ MainMenuScreen::MainMenuScreen(GameEngine& engine) : engine_(engine) {
             "images/ui/btn_circle_brown.png",
             "images/ui/icon_exit.png");
     exitBtn_.setIconScale(0.52f);
+
+    confirmStayBtn_.configure(
+            Rect::fromCenter(500.0f, 476.0f, 240.0f, 98.0f),
+            "images/ui/btn_pill_green.png",
+            "",
+            "STAY",
+            36.0f,
+            Color::White());
+    confirmStayBtn_.setPulse(true);
+
+    confirmQuitBtn_.configure(
+            Rect::fromCenter(780.0f, 476.0f, 240.0f, 98.0f),
+            "images/ui/btn_pill_red.png",
+            "",
+            "QUIT",
+            36.0f,
+            Color::White());
 }
 
 void MainMenuScreen::onEnter() {
@@ -62,9 +84,43 @@ void MainMenuScreen::onEnter() {
     floraHappyTimer_ = 1.6f;
     messageIndex_ = 0;
     messageCycleTimer_ = 4.2f;
+    showExitConfirm_ = false;
+    modalAnim_ = 0.0f;
+}
+
+void MainMenuScreen::openExitModal() {
+    showExitConfirm_ = true;
+    modalAnim_ = 0.0f;
+}
+
+void MainMenuScreen::closeExitModal() {
+    showExitConfirm_ = false;
+    modalAnim_ = 0.0f;
+    floraHappyTimer_ = 1.0f;
 }
 
 void MainMenuScreen::handleInput(const InputManager& input) {
+    // When exit confirmation modal is open, consume all touches so accidental menu clicks cannot pass through
+    if (showExitConfirm_) {
+        if (confirmStayBtn_.handleInput(input)) {
+            engine_.audio().playEffect(SoundEffect::ButtonTap);
+            closeExitModal();
+            return;
+        }
+        if (confirmQuitBtn_.handleInput(input)) {
+            engine_.audio().playEffect(SoundEffect::ButtonTap);
+            engine_.requestExit();
+            return;
+        }
+        // Tapping outside the modal card safely cancels quitting
+        const Rect modalRect = Rect::fromCenter(kModalCenterX, kModalCenterY, kModalWidth, kModalHeight);
+        if (input.justPressed() && !modalRect.contains(input.pressPos().x, input.pressPos().y)) {
+            engine_.audio().playEffect(SoundEffect::ButtonTap);
+            closeExitModal();
+        }
+        return;
+    }
+
     if (playBtn_.handleInput(input)) {
         engine_.audio().playEffect(SoundEffect::ButtonTap);
         engine_.particles().emitBurst(playBtn_.bounds().centerX(), playBtn_.bounds().centerY(), 20, Color::Gold());
@@ -92,7 +148,7 @@ void MainMenuScreen::handleInput(const InputManager& input) {
 
     if (exitBtn_.handleInput(input)) {
         engine_.audio().playEffect(SoundEffect::ButtonTap);
-        engine_.requestExit();
+        openExitModal();
         return;
     }
 
@@ -110,6 +166,14 @@ void MainMenuScreen::handleInput(const InputManager& input) {
 
 void MainMenuScreen::update(float dt) {
     elapsed_ += dt;
+
+    if (showExitConfirm_) {
+        modalAnim_ = std::min(1.0f, modalAnim_ + dt / 0.18f);
+        confirmStayBtn_.update(dt);
+        confirmQuitBtn_.update(dt);
+        return;
+    }
+
     playBtn_.update(dt);
     learnBtn_.update(dt);
     settingsBtn_.update(dt);
@@ -124,6 +188,66 @@ void MainMenuScreen::update(float dt) {
         messageIndex_ = (messageIndex_ + 1) % kWelcomeCount;
         messageCycleTimer_ = 4.5f;
     }
+}
+
+void MainMenuScreen::renderExitConfirmModal(Renderer& renderer) {
+    auto& assets = engine_.assets();
+    float ease = 1.0f - std::pow(1.0f - modalAnim_, 3.0f);
+    float scale = 0.84f + 0.16f * ease;
+
+    // Dimmed full-bleed backdrop
+    renderer.drawRect(
+            renderer.viewLeft(),
+            renderer.viewTop(),
+            renderer.viewWidth(),
+            renderer.viewHeight(),
+            Color::Black(0.62f * ease));
+
+    // Floral card dialog container
+    if (auto card = assets.getTexture("images/ui/floral_card.png")) {
+        renderer.drawSprite(
+                *card,
+                kModalCenterX,
+                kModalCenterY,
+                kModalWidth * scale,
+                kModalHeight * scale);
+    }
+
+    // Flora looking curious/friendly beside the confirmation question
+    if (auto flora = assets.getTexture("images/characters/flora_wrong.png")) {
+        float bob = std::sin(elapsed_ * 3.2f) * 4.0f;
+        renderer.drawSprite(*flora, 430.0f, 308.0f + bob, 146.0f * scale, 146.0f * scale);
+    }
+
+    assets.font().drawText(
+            renderer,
+            "LEAVE GARDEN?",
+            710.0f,
+            274.0f,
+            40.0f * scale,
+            Color::BerryRed(),
+            TextAlign::Center);
+
+    assets.font().drawText(
+            renderer,
+            "Do you want to quit",
+            710.0f,
+            334.0f,
+            27.0f * scale,
+            Color::fromRGBA8(56, 148, 48),
+            TextAlign::Center);
+
+    assets.font().drawText(
+            renderer,
+            "Flora the Explorer?",
+            710.0f,
+            372.0f,
+            27.0f * scale,
+            Color::fromRGBA8(56, 148, 48),
+            TextAlign::Center);
+
+    confirmStayBtn_.render(renderer, assets);
+    confirmQuitBtn_.render(renderer, assets);
 }
 
 void MainMenuScreen::render(Renderer& renderer) {
@@ -181,10 +305,19 @@ void MainMenuScreen::render(Renderer& renderer) {
     // Top-corner Settings & Exit buttons
     settingsBtn_.render(renderer, assets);
     exitBtn_.render(renderer, assets);
+
+    if (showExitConfirm_) {
+        renderExitConfirmModal(renderer);
+    }
 }
 
 bool MainMenuScreen::onBackPressed() {
-    engine_.requestExit();
+    engine_.audio().playEffect(SoundEffect::ButtonTap);
+    if (showExitConfirm_) {
+        closeExitModal();
+    } else {
+        openExitModal();
+    }
     return true;
 }
 
