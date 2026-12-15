@@ -113,6 +113,14 @@ The built APK is output to `app/build/outputs/apk/debug/app-debug.apk`.
 
 ---
 
+## Beginner Developer Documentation
+
+Looking for a step-by-step walkthrough of the C++ codebase (how the game loop works, how to import PNGs, how to add audio/animations, how to create a new screen, and how the 7-state FSM works)?
+
+Start with the sequential beginner guides in [`docs/README.md`](docs/README.md)!
+
+---
+
 ## Custom Asset Notes
 
 - All cartoon illustrations, backgrounds, UI elements, bitmap font atlas, and WAV audio effects included in `app/src/main/assets/` are original project assets.
